@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Telemetria VD | Data Quality</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', sans-serif;
+      background-color: #F4F6F9;
+      color: #0F172A;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+  <script>
+    window.FILTRO_ATUAL = 'TODOS';
+
+    window.DETALHES = {
+      'tb_vd_revendedor_gb_unificado': {
+        nome: 'tb_vd_revendedor_gb_unificado',
+        camada: 'sensitive-trusted.revendedor',
+        carga: '07/12/2026 08:14:22',
+        status: 'ALERTA',
+        resumo: 'Carga dos últimos 4 ciclos concluída dentro do SLA e sem duplicidades na chave (ciclo + cpf). Atenção para 2 alertas de regra de negócio: divergência residual na soma por marcas e presença de valor sentinela 999999.',
+        chartTitle: 'Revendedoras Ativas VD (Últimos 15 dias)',
+        chartSub: 'Linha tracejada vermelha indica o piso mínimo esperado (27.000 mil).',
+        threshold: 27000,
+        datas: ['23/11','24/11','25/11','26/11','27/11','28/11','29/11','30/11','01/12','02/12','03/12','04/12','05/12','06/12','07/12'],
+        serie: [27420, 27510, 27590, 27630, 27680, 27710, 27490, 27760, 27810, 27845, 27870, 27895, 27915, 27930, 27952],
+        regras: [
+          ['Unicidade', 'Chave Primária (cod_ciclo_gb + cpf_pessoa)', 'Nenhum fan-out detectado nos joins.', '0 duplicados', '0', 'OK'],
+          ['Integridade', 'Origem de Cadastro = ERRO', 'Todos os CPFs possuem vínculo válido em BOT ou EUD.', '0 registros', '0', 'OK'],
+          ['Regra de Negócio', 'Sentinela 999999 em cod_ciclo_inicio_gb', 'CPFs sem ciclo de início receberam fallback 999999.', '38 registros', '0', 'ALERTA'],
+          ['Financeiro', 'Reconciliação PVR (GB vs. Soma das 6 Marcas)', 'Possível nova marca não mapeada no UNION ALL.', 'Dif. R$ 1.420,50', 'R$ 0,00', 'ALERTA'],
+          ['Tombamento VDF', 'Ciclos >= 202513 com flg_tombamento_vdf = 1', 'Regra de tombamento geral aplicada corretamente.', '100% conforme', '100%', 'OK']
+        ]
+      },
+      'tb_indicadores_loja_vd_franquias': {
+        nome: 'tb_indicadores_loja_vd_franquias',
+        camada: 'refined-zone.franqueado',
+        carga: '07/12/2026 07:48:11',
+        status: 'CRITICO',
+        resumo: 'Detectadas 142 chaves duplicadas hoje e queda abrupta na quantidade de CPs com receita VD nos últimos 2 dias.',
+        chartTitle: 'Qtd. de CPs com Receita VD (Últimos 15 dias)',
+        chartSub: 'Linha tracejada vermelha indica o piso mínimo esperado (300 CPs).',
+        threshold: 300,
+        datas: ['23/11','24/11','25/11','26/11','27/11','28/11','29/11','30/11','01/12','02/12','03/12','04/12','05/12','06/12','07/12'],
+        serie: [373, 374, 374, 374, 373, 369, 340, 373, 374, 374, 373, 372, 364, 16, 162],
+        regras: [
+          ['Unicidade', 'Chave (dt_venda + cod_franquia + canal)', 'Duplicidade concentrada em 12 franquias migradas.', '142 duplicados', '0', 'CRITICO'],
+          ['Volumetria', 'CPs com Receita VD acima do piso mínimo', 'Queda de 55% em relação à média móvel de 15 dias.', '162 CPs', '>= 300 CPs', 'CRITICO'],
+          ['Frescor', 'Carga diária até 08:00', 'Processamento concluído dentro do SLA.', '07:48', '<= 08:00', 'OK']
+        ]
+      },
+      'tb_cupom_vd': {
+        nome: 'tb_cupom_vd',
+        camada: 'sensitive-trusted.sellout',
+        carga: '07/12/2026 07:12:05',
+        status: 'OK',
+        resumo: 'Todos os testes de integridade, frescor e volumetria aprovados sem ressalvas.',
+        chartTitle: 'Volume de Cupons Válidos (Últimos 15 dias)',
+        chartSub: 'Linha tracejada vermelha indica o piso mínimo esperado (45M).',
+        threshold: 45,
+        datas: ['23/11','24/11','25/11','26/11','27/11','28/11','29/11','30/11','01/12','02/12','03/12','04/12','05/12','06/12','07/12'],
+        serie: [46.1, 46.2, 46.3, 46.5, 46.6, 46.7, 46.8, 46.9, 47.0, 47.1, 47.2, 47.3, 47.4, 47.5, 47.6],
+        regras: [
+          ['Frescor', 'Carga diária até 08:00', 'Concluída dentro do SLA.', '07:12', '<= 08:00', 'OK'],
+          ['Unicidade', 'Chave (cod_pedido + cod_item)', 'Sem duplicidades.', '0 duplicados', '0', 'OK']
+        ]
+      },
+      'tb_gi_vd_base': {
+        nome: 'tb_gi_vd_base',
+        camada: 'refined-zone.franqueado',
+        carga: '05/12/2026 10:38:44',
+        status: 'CRITICO',
+        resumo: 'Tabela sem atualização há 2 dias. Último processamento registrado em 05/12/2026.',
+        chartTitle: 'Base Ativa VD (Últimos 15 dias - Milhões)',
+        chartSub: 'Linha tracejada vermelha indica o piso mínimo esperado (64M).',
+        threshold: 64,
+        datas: ['23/11','24/11','25/11','26/11','27/11','28/11','29/11','30/11','01/12','02/12','03/12','04/12','05/12','06/12','07/12'],
+        serie: [64.5, 64.6, 64.6, 64.7, 64.7, 64.7, 64.8, 64.8, 64.8, 64.8, 64.8, 64.8, 64.8, 64.8, 64.8],
+        regras: [
+          ['Frescor', 'Atualização D-0 concluída', 'Job agendado não gravou a partição de hoje.', '05/12/2026', '07/12/2026', 'CRITICO'],
+          ['Unicidade', 'Chave primária íntegra', 'Sem duplicidades na última carga disponível.', '0 duplicados', '0', 'OK']
+        ]
+      }
+    };
+
+    window.badgeHtml = function(st) {
+      if (st === 'OK') return '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">OK</span>';
+      if (st === 'ALERTA') return '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">ALERTA</span>';
+      return '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">CRÍTICO</span>';
+    };
+
+    window.voltarInicio = function() {
+      document.getElementById('view-detail').style.display = 'none';
+      document.getElementById('view-overview').style.display = 'block';
+      window.scrollTo(0, 0);
+    };
+
+    window.aplicarFiltros = function() {
+      var q = document.getElementById('search-input').value.toLowerCase();
+      var rows = document.querySelectorAll('.table-row-item');
+      for (var i = 0; i < rows.length; i++) {
+        var st = rows[i].getAttribute('data-status');
+        var nm = rows[i].getAttribute('data-name');
+        var show = (window.FILTRO_ATUAL === 'TODOS' || st === window.FILTRO_ATUAL) && nm.indexOf(q) !== -1;
+        rows[i].style.display = show ? '' : 'none';
+      }
+    };
+
+    window.filtrarStatus = function(status, btn) {
+      window.FILTRO_ATUAL = status;
+      var btns = document.querySelectorAll('.filter-btn');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].className = 'filter-btn px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900';
+      }
+      btn.className = 'filter-btn px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm';
+      window.aplicarFiltros();
+    };
+
+    window.desenharGraficoSvg = function(container, d) {
+      var vals = d.serie.concat([d.threshold]);
+      var max = Math.max.apply(null, vals) * 1.04;
+      var min = Math.min.apply(null, vals) * 0.96;
+      var w = 900, h = 220, padL = 45, padR = 25, padT = 20, padB = 35;
+      var innerW = w - padL - padR;
+      var innerH = h - padT - padB;
+
+      var pontos = [];
+      var circulos = '';
+      var labelsX = '';
+
+      for (var i = 0; i < d.serie.length; i++) {
+        var x = padL + (i / (d.serie.length - 1)) * innerW;
+        var y = padT + innerH - ((d.serie[i] - min) / (max - min || 1)) * innerH;
+        pontos.push(x.toFixed(1) + ',' + y.toFixed(1));
+        circulos += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4" fill="#0F2A56" stroke="#ffffff" stroke-width="1.5"><title>' + d.datas[i] + ': ' + d.serie[i] + '</title></circle>';
+        if (i % 2 === 0 || i === d.serie.length - 1) {
+          labelsX += '<text x="' + x.toFixed(1) + '" y="' + (h - 10) + '" text-anchor="middle" font-size="11" fill="#64748B">' + d.datas[i] + '</text>';
+        }
+      }
+
+      var ty = padT + innerH - ((d.threshold - min) / (max - min || 1)) * innerH;
+
+      container.innerHTML =
+        '<svg viewBox="0 0 ' + w + ' ' + h + '" class="w-full h-56">' +
+          '<line x1="' + padL + '" y1="' + ty.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + ty.toFixed(1) + '" stroke="#DC2626" stroke-dasharray="6,4" stroke-width="1.5"/>' +
+          '<text x="' + (padL + 6) + '" y="' + (ty - 6).toFixed(1) + '" font-size="11" font-weight="600" fill="#DC2626">Mín. Esperado: ' + d.threshold + '</text>' +
+          '<polyline fill="none" stroke="#0F2A56" stroke-width="2.8" points="' + pontos.join(' ') + '"/>' +
+          circulos +
+          labelsX +
+        '</svg>';
+    };
+
+    window.verDetalhes = function(id) {
+      var d = window.DETALHES[id] || window.DETALHES['tb_vd_revendedor_gb_unificado'];
+      document.getElementById('view-overview').style.display = 'none';
+      document.getElementById('view-detail').style.display = 'block';
+      window.scrollTo(0, 0);
+
+      document.getElementById('det-nome').textContent = d.nome;
+      document.getElementById('det-badge').innerHTML = window.badgeHtml(d.status);
+      document.getElementById('det-meta').textContent = d.camada + ' - Última carga: ' + d.carga;
+      document.getElementById('det-resumo').textContent = d.resumo;
+      document.getElementById('det-chart-title').textContent = d.chartTitle;
+      document.getElementById('det-chart-sub').textContent = d.chartSub;
+
+      var html = '';
+      for (var i = 0; i < d.regras.length; i++) {
+        var r = d.regras[i];
+        html += '<tr>' +
+          '<td class="py-3 px-4 text-xs font-semibold text-slate-500 uppercase">' + r[0] + '</td>' +
+          '<td class="py-3 px-4"><div class="text-sm font-medium text-slate-900">' + r[1] + '</div><div class="text-xs text-slate-500 mt-0.5">' + r[2] + '</div></td>' +
+          '<td class="py-3 px-4 text-right text-xs font-semibold tabular-nums text-slate-800">' + r[3] + '</td>' +
+          '<td class="py-3 px-4 text-right text-xs tabular-nums text-slate-500">' + r[4] + '</td>' +
+          '<td class="py-3 px-4 text-center">' + window.badgeHtml(r[5]) + '</td>' +
+        '</tr>';
+      }
+      document.getElementById('det-regras-tbody').innerHTML = html;
+      window.desenharGraficoSvg(document.getElementById('detail-chart'), d);
+    };
+  </script>
+</head>
+<body>
+
+  <header class="bg-[#0F2A56] text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+      <div onclick="window.voltarInicio()" class="flex items-center gap-3 cursor-pointer">
+        <div class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center font-bold text-sm">VD</div>
+        <div>
+          <h1 class="text-base font-bold leading-tight">Telemetria VD <span class="font-normal text-blue-200">| Data Quality</span></h1>
+          <p class="text-[11px] text-blue-200/80">Monitoramento de Integridade &amp; SLA</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-400/20 text-amber-200 border border-amber-300/30">
+          Modo Mockup
+        </span>
+        <span class="text-xs text-blue-100 hidden md:inline">Última coleta: 07/12/2026 12:38</span>
+        <button type="button" onclick="window.voltarInicio()" class="px-3 py-1 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/20 transition border border-white/15">
+          Início
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5">
+
+    <section id="view-overview" style="display: block;">
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Tabelas Monitoradas</p>
+          <div class="flex items-baseline justify-between mt-1">
+            <p class="text-2xl font-bold text-slate-900 tabular-nums">4</p>
+            <span class="text-xs text-slate-500">Ecossistema VD</span>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Saúde Geral</p>
+          <div class="flex items-baseline justify-between mt-1">
+            <p class="text-2xl font-bold text-emerald-700 tabular-nums">25%</p>
+            <span class="text-xs text-slate-500">1 de 4 OK</span>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Em Alerta</p>
+          <div class="flex items-baseline justify-between mt-1">
+            <p class="text-2xl font-bold text-amber-600 tabular-nums">1</p>
+            <span class="text-xs text-slate-500">Verificar</span>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl p-4 border border-red-200 bg-red-50/40 shadow-sm">
+          <p class="text-[11px] font-semibold text-red-700 uppercase tracking-wider">Críticas</p>
+          <div class="flex items-baseline justify-between mt-1">
+            <p class="text-2xl font-bold text-red-700 tabular-nums">2</p>
+            <span class="text-xs text-red-600">Ação imediata</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">Saúde das Tabelas Monitoradas</h2>
+            <p class="text-xs text-slate-500">Clique em "Ver Telemetria" para abrir as regras específicas e o gráfico de 15 dias.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-lg bg-slate-100 p-1 text-xs font-medium">
+              <button type="button" onclick="window.filtrarStatus('TODOS', this)" class="filter-btn px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm">Todas</button>
+              <button type="button" onclick="window.filtrarStatus('CRITICO', this)" class="filter-btn px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900">Crítico</button>
+              <button type="button" onclick="window.filtrarStatus('ALERTA', this)" class="filter-btn px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900">Alerta</button>
+              <button type="button" onclick="window.filtrarStatus('OK', this)" class="filter-btn px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900">OK</button>
+            </div>
+            <input type="text" id="search-input" oninput="window.aplicarFiltros()" placeholder="Buscar tabela..." class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#0F2A56] w-44">
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th class="py-2.5 px-4">Tabela / Camada</th>
+                <th class="py-2.5 px-4">Frescor (SLA)</th>
+                <th class="py-2.5 px-4 text-right">Duplicidades</th>
+                <th class="py-2.5 px-4 text-right">Volumetria (vs D-1)</th>
+                <th class="py-2.5 px-4 text-right">Completude</th>
+                <th class="py-2.5 px-4 text-center">Regras Específicas</th>
+                <th class="py-2.5 px-4 text-center">Status</th>
+                <th class="py-2.5 px-4 text-right">Ação</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+              <tr data-status="ALERTA" data-name="tb_vd_revendedor_gb_unificado sensitive-trusted.revendedor" onclick="window.verDetalhes('tb_vd_revendedor_gb_unificado')" class="table-row-item hover:bg-blue-50/50 cursor-pointer transition">
+                <td class="py-3 px-4">
+                  <div class="font-semibold text-slate-900">tb_vd_revendedor_gb_unificado</div>
+                  <div class="text-xs text-slate-500">sensitive-trusted.revendedor</div>
+                </td>
+                <td class="py-3 px-4 whitespace-nowrap text-xs text-slate-700">
+                  <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span>Hoje, 08:14
+                </td>
+                <td class="py-3 px-4 text-right tabular-nums text-xs font-semibold text-slate-600">0</td>
+                <td class="py-3 px-4 text-right tabular-nums whitespace-nowrap">
+                  <div class="text-xs font-medium text-slate-800">64.839.513</div>
+                  <div class="text-[11px] font-semibold text-emerald-600">+0,42%</div>
+                </td>
+                <td class="py-3 px-4 text-right tabular-nums text-xs text-slate-700">99,94%</td>
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                  <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">2/6 alertas</span>
+                </td>
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">ALERTA</span>
+                </td>
+                <td class="py-3 px-4 text-right whitespace-nowrap">
+                  <button type="button" onclick="event.stopPropagation(); window.verDetalhes('tb_vd_revendedor_gb_unificado')" class="text-xs font-semibold text-[#0F2A56] hover:underline">Ver Telemetria &rarr;</button>
+                </td>
+              </tr>
+
+              <tr data-status="CRITICO" data-name="tb_indicadores_loja_vd_franquias refined-zone.franqueado" onclick="window.verDetalhes('tb_indicadores_loja_vd_franquias')" class="table-row-item hover:bg-blue-50/50 cursor-pointer transition">
+                <td class="py-3 px-4">
+                  <div class="font-semibold text-slate-900">tb_indicadores_loja_vd_franquias</div>
+                  <div class="text-xs text-slate-500">refined-zone.franqueado</div>
+                </td>
+                <td class="py-3 px-4 whitespace-nowrap text-xs text-slate-700">
+                  <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span>Hoje, 07:48
+                </td>
+                <td class="py-3 px-4 text-right tabular-nums">
+                  <span class="text-xs font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded">142</span>
+                </td>
+                <td class="py-3 px-4 text-right tabular-nums whitespace-nowrap">
+                  <div class="text-xs font-medium text-slate-800">117.333.189</div>
+                  <div class="text-[11px] font-semibold text-red-600">-14,8%</div>
+                </td>
+                <td class="py-3 px-4 text-right tabular-nums text-xs text-slate-700">98,10%</td>
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                  <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">2/4 alertas</span>
+                </td>
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">CRÍTICO</span>
+                </td>
+                <td class="py-3 px-4 text-right whitespace-nowrap">
+                  <button type="button" onclick="event.stopPropagation(); window.verDetalhes('tb_indicadores_loja_vd_franquias')" class="text-xs font-semibold text-[#0F2A56] hover:underline">Ver Telemetria &rarr;</button>
+                </td>
+              </tr>
+
+              <tr data-status="OK" data-name="tb_cupom_vd sensitive-trusted.sellout" onclick="window.verDetalhes('tb_cupom_vd')" class="table-row-item hover:bg-blue-50/50 cursor-pointer transition">
+                <td class="py-3 px-4">
+                  <div class="font-semibold text-slate-900">tb_cupom_vd</div>
+                  <div class="text-xs text-slate-500">sensitive-trusted.sellout</div>
+                </td>
+                <td class="py-3 px-4 whitespace-nowrap text-xs text-slate-700">
+                  <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span>Hoje, 07:12
+                </td>
+                <td class="py-3 px-4 text-right tabular-nums text-xs font-semibold text-slate-600">0</td>
+                <td class="py-3 px-4 text-right tabular-nums whitespace-nowrap">
+                  <div class="text-xs font-medium text-slate-800">47.600.375</div>
+                  <div class="text-[11px] font-semibold text-emerald-600">+1,85%</div>
+                </td>
+                <td class="py-3 px-4 text-right tabular-nums text-xs text-slate-700">100,00%</td>
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                  <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">4/4 OK</span>
+                </td>
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">OK</span>
+                </td>
+                <td class="py-3 px-4 text-right whitespace-nowrap">
+                  <button type="button" onclick="event.stopPropagation(); window.verDetalhes('tb_cupom_vd')" class="text-xs font-semibold text-[#0F2A56] hover:underline">Ver Telemetria &rarr;</button>
+                </td>
+              </tr>
+
+              <tr data-status="CRITICO" data-name="tb_gi_vd_base refined-zone.franqueado" onclick="window.verDetalhes('tb_gi_vd_base')" class="table-row-item hover:bg-blue-50/50 cursor-pointer transition">
+                <td class="py-3 px-4">
+                  <div class="font-semibold text-slate-900">tb_gi_vd_base</div>
+                  <div class="text-xs text-slate-500">refined-zone.franqueado</div>
+                </td>
+                <td class="py-3 px-4 whitespace-nowrap text-xs font-semibold text-red-700">
+                  <span class="inline-block w-2 h-2 rounded-full bg-red-500 mr-1.5"></span>05/12/2026 10:38
+                </td>
+                <td class="py-3 px-4 text-right tabular-nums text-xs font-semibold text-slate-600">0</td>
+                <td class="py-3 px-4 text-right tabular-nums whitespace-nowrap">
+                  <div class="text-xs font-medium text-slate-800">64.838.560</div>
+                  <div class="text-[11px] font-semibold text-amber-600">0,00%</div>
+                </td>
+                <td class="py-3 px-4 text-right tabular-nums text-xs text-slate-700">99,99%</td>
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                  <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">1/3 alertas</span>
+                </td>
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">CRÍTICO</span>
+                </td>
+                <td class="py-3 px-4 text-right whitespace-nowrap">
+                  <button type="button" onclick="event.stopPropagation(); window.verDetalhes('tb_gi_vd_base')" class="text-xs font-semibold text-[#0F2A56] hover:underline">Ver Telemetria &rarr;</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-detail" style="display: none;">
+      <div class="mb-4">
+        <button type="button" onclick="window.voltarInicio()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#0F2A56] hover:bg-slate-50 shadow-sm">
+          &larr; Voltar para Visão Geral
+        </button>
+      </div>
+
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm mb-5">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h2 id="det-nome" class="text-lg font-bold text-slate-900"></h2>
+          <span id="det-badge"></span>
+        </div>
+        <p id="det-meta" class="text-xs text-slate-500 mt-1"></p>
+        <p id="det-resumo" class="text-sm text-slate-700 mt-3 bg-slate-50 p-3 rounded-lg border border-slate-200/70"></p>
+      </div>
+
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm mb-5">
+        <h3 id="det-chart-title" class="text-sm font-semibold text-slate-900"></h3>
+        <p id="det-chart-sub" class="text-xs text-slate-500 mb-3"></p>
+        <div id="detail-chart" class="w-full"></div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-5">
+        <div class="p-4 border-b border-slate-200">
+          <h3 class="text-sm font-semibold text-slate-900">Telemetria Específica da Tabela (Regras de Negócio)</h3>
+          <p class="text-xs text-slate-500">Validações customizadas executadas sobre os últimos ciclos processados.</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase">
+                <th class="py-2.5 px-4">Pilar</th>
+                <th class="py-2.5 px-4">Regra / Diagnóstico</th>
+                <th class="py-2.5 px-4 text-right">Encontrado</th>
+                <th class="py-2.5 px-4 text-right">Esperado</th>
+                <th class="py-2.5 px-4 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="det-regras-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</body>
+</html>
