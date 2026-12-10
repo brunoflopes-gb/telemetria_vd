@@ -168,45 +168,64 @@
     };
 
     window.desenharFluxoGcp = function(container, fluxo) {
-      var etapasHtml = '';
-      for (var i = 0; i < fluxo.etapas.length; i++) {
-        var e = fluxo.etapas[i];
-        etapasHtml +=
-          '<div class="flex-1 min-w-[185px] bg-slate-50/70 hover:bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-sm transition flex items-center gap-3">' +
-            '<div class="w-8 h-8 rounded-lg bg-[#0F2A56] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">' + e.num + '</div>' +
-            '<div class="min-w-0">' +
-              '<div class="text-xs font-bold text-slate-900 truncate">' + e.titulo + '</div>' +
-              '<div class="text-[11px] text-slate-500 font-mono-code truncate mt-0.5">' + e.sub + '</div>' +
-            '</div>' +
-          '</div>';
+      var boxX = [16, 286, 556, 826];
+      var boxW = 218;
+      var boxY = 92;
+      var boxH = 60;
+      var centers = [125, 395, 665, 935];
 
-        if (i < fluxo.conexoes.length) {
-          var c = fluxo.conexoes[i];
-          var diffClass = c.alerta ? 'text-rose-600 font-semibold' : 'text-emerald-600 font-medium';
-          var boxBorder = c.alerta ? 'border-amber-300 bg-amber-50/80' : 'border-slate-200 bg-white';
-          etapasHtml +=
-            '<div class="flex lg:flex-col items-center justify-center gap-2 lg:gap-1 py-1 lg:py-0 px-1 shrink-0">' +
-              '<span class="hidden lg:inline text-slate-300 text-base leading-none">&rarr;</span>' +
-              '<span class="lg:hidden text-slate-300 text-base leading-none">&darr;</span>' +
-              '<div class="px-2.5 py-1 rounded-lg border text-center shadow-xs ' + boxBorder + '">' +
-                '<div class="text-[11px] font-bold text-slate-800 tabular-nums">' + c.pct + '</div>' +
-                '<div class="text-[10px] tabular-nums ' + diffClass + '">' + c.diff + '</div>' +
-              '</div>' +
-            '</div>';
-        }
+      var svg = '<svg viewBox="0 0 1060 245" class="w-full min-w-[760px] h-auto" xmlns="http://www.w3.org/2000/svg">' +
+        '<defs>' +
+          '<marker id="arrowDown" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="6" markerHeight="6" orient="auto">' +
+            '<path d="M 1 1 L 5 8 L 9 1 z" fill="#64748B"/>' +
+          '</marker>' +
+          '<filter id="cardShadow" x="-10%" y="-10%" width="120%" height="130%">' +
+            '<feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>' +
+          '</filter>' +
+        '</defs>';
+
+      /* Ponte Superior Ponta a Ponta (1 -> 4) */
+      svg += '<path d="M ' + centers[0] + ' ' + boxY + ' L ' + centers[0] + ' 32 L ' + centers[3] + ' 32 L ' + centers[3] + ' ' + (boxY - 4) + '" fill="none" stroke="#94A3B8" stroke-width="1.6" marker-end="url(#arrowDown)"/>';
+      svg += '<rect x="425" y="8" width="210" height="48" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#cardShadow)"/>';
+      svg += '<text x="530" y="28" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">' + fluxo.pontaAPontaPct + '</text>';
+      svg += '<text x="530" y="45" text-anchor="middle" font-size="11" font-weight="600" fill="#E11D48">' + fluxo.pontaAPontaDiff + '</text>';
+
+      /* Pontes Inferiores (1->2, 2->3, 3->4) */
+      for (var cIdx = 0; cIdx < fluxo.conexoes.length; cIdx++) {
+        var c = fluxo.conexoes[cIdx];
+        var x1 = centers[cIdx];
+        var x2 = centers[cIdx + 1];
+        var midX = (x1 + x2) / 2;
+        var strokeColor = c.alerta ? '#F59E0B' : '#CBD5E1';
+        var fillCard = c.alerta ? '#FFFBEB' : '#F8FAFC';
+        var diffColor = c.alerta ? '#E11D48' : '#059669';
+
+        svg += '<path d="M ' + x1 + ' ' + (boxY + boxH) + ' L ' + x1 + ' 206 L ' + x2 + ' 206 L ' + x2 + ' ' + (boxY + boxH) + '" fill="none" stroke="' + strokeColor + '" stroke-width="1.5"/>';
+        svg += '<rect x="' + (midX - 66) + '" y="182" width="132" height="48" rx="9" fill="' + fillCard + '" stroke="' + strokeColor + '" stroke-width="1.2" filter="url(#cardShadow)"/>';
+        svg += '<text x="' + midX + '" y="202" text-anchor="middle" font-size="13" font-weight="700" fill="#0F172A">' + c.pct + '</text>';
+        svg += '<text x="' + midX + '" y="219" text-anchor="middle" font-size="11" font-weight="600" fill="' + diffColor + '">' + c.diff + '</text>';
       }
 
-      container.innerHTML =
-        '<div class="flex justify-center mb-4">' +
-          '<div class="inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs shadow-xs">' +
-            '<span class="text-slate-500 font-medium">Aderência Ponta a Ponta (1 &rarr; 4):</span>' +
-            '<span class="font-bold text-slate-900 tabular-nums">' + fluxo.pontaAPontaPct + '</span>' +
-            '<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-semibold text-[11px] tabular-nums">' + fluxo.pontaAPontaDiff + '</span>' +
-          '</div>' +
-        '</div>' +
-        '<div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2">' +
-          etapasHtml +
-        '</div>';
+      /* Setas horizontais entre etapas */
+      for (var aIdx = 0; aIdx < 3; aIdx++) {
+        var ax = boxX[aIdx] + boxW + 12;
+        var ay = boxY + boxH / 2;
+        svg += '<path d="M ' + ax + ' ' + (ay - 5) + ' L ' + (ax + 16) + ' ' + (ay - 5) + ' L ' + (ax + 16) + ' ' + (ay - 10) + ' L ' + (ax + 28) + ' ' + ay + ' L ' + (ax + 16) + ' ' + (ay + 10) + ' L ' + (ax + 16) + ' ' + (ay + 5) + ' L ' + ax + ' ' + (ay + 5) + ' Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1"/>';
+      }
+
+      /* Cards das 4 Etapas */
+      for (var i = 0; i < fluxo.etapas.length; i++) {
+        var e = fluxo.etapas[i];
+        var x = boxX[i];
+        svg += '<rect x="' + x + '" y="' + boxY + '" width="' + boxW + '" height="' + boxH + '" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#cardShadow)"/>';
+        svg += '<rect x="' + (x + 12) + '" y="' + (boxY + 14) + '" width="32" height="32" rx="8" fill="#0F2A56"/>';
+        svg += '<text x="' + (x + 28) + '" y="' + (boxY + 35) + '" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">' + e.num + '</text>';
+        svg += '<text x="' + (x + 54) + '" y="' + (boxY + 28) + '" font-size="12.5" font-weight="700" fill="#0F172A">' + e.titulo + '</text>';
+        svg += '<text x="' + (x + 54) + '" y="' + (boxY + 45) + '" font-size="11" fill="#64748B">' + e.sub + '</text>';
+      }
+
+      svg += '</svg>';
+      container.innerHTML = '<div class="overflow-x-auto pb-1">' + svg + '</div>';
     };
 
     window.desenharGraficoSvg = function(container, d) {
@@ -569,8 +588,8 @@
 
       <div id="det-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5 mb-6"></div>
 
-      <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs mb-6">
-        <div class="mb-4">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200/90 border-l-4 border-l-orange-500 shadow-xs mb-6">
+        <div class="mb-2">
           <h3 class="text-sm font-bold text-slate-900">Fluxo GCP (Linhagem &amp; Reconciliação)</h3>
           <p class="text-xs text-slate-500 mt-0.5">Aderência de registros entre as etapas da stored procedure no BigQuery.</p>
         </div>
