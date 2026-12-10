@@ -51,6 +51,7 @@
   <script>
     window.FILTRO_ATUAL = 'TODOS';
     window.TABELA_ATUAL_ID = 'tb_vd_revendedor_gb_unificado';
+    window.REGRA_SLACK_ATUAL = null;
 
     window.DETALHES = {
       'tb_vd_revendedor_gb_unificado': {
@@ -66,6 +67,29 @@
           { titulo: 'Duplicidades Chave', valor: '0', sub: 'ciclo + cpf OK', subBg: 'bg-emerald-50 text-emerald-700', accent: 'bg-emerald-500' },
           { titulo: 'Alertas de Regra', valor: '2', sub: 'Sentinela / Marcas', subBg: 'bg-amber-50 text-amber-700', accent: 'bg-rose-500' }
         ],
+        observabilidade: {
+          job: {
+            duracao: '04m 18s',
+            media15d: '04m 05s',
+            variacao: '+5,3%',
+            gbEscaneado: '12,4 GB',
+            status: 'OK'
+          },
+          schemaDrift: {
+            status: 'OK',
+            resumo: 'Nenhuma alteração estrutural nos últimos 15 dias',
+            totalColunas: 84,
+            eventos: [
+              { data: '28/11/2026', tipo: 'ADD', detalhe: 'flg_tombamento_vdf (INT64)' }
+            ]
+          },
+          nulos: [
+            { campo: 'cpf_pessoa', pct: 100.0 },
+            { campo: 'cod_franquia', pct: 99.98 },
+            { campo: 'cod_segmento_gb', pct: 99.42 },
+            { campo: 'vlr_pvr_gb', pct: 99.91 }
+          ]
+        },
         fluxo: {
           pontaAPontaPct: '99,9%',
           pontaAPontaDiff: '-38 reg. (sentinela)',
@@ -112,17 +136,67 @@
           { data: '2026-12-09', label: '09/12/2026', linhas: '856.540.912', particoes: '268', logTotal: '793,05 GB', logAtivo: '793,05 GB', logLongo: '0 B', fisAtual: '49,89 GB', fisTotal: '49,89 GB', fisAtivo: '49,89 GB', fisLongo: '0 B', fisTimeTravel: '0 B' },
           { data: '2026-12-10', label: '10/12/2026', linhas: '856.967.135', particoes: '268', logTotal: '793,43 GB', logAtivo: '793,43 GB', logLongo: '0 B', fisAtual: '49,93 GB', fisTotal: '49,93 GB', fisAtivo: '49,93 GB', fisLongo: '0 B', fisTimeTravel: '0 B' }
         ],
-        chartTitle: 'Revendedoras Ativas VD (Últimos 15 dias)',
-        chartSub: 'A linha tracejada vermelha representa o piso mínimo esperado (27.000 mil).',
+        chartTitle: 'Revendedoras Ativas VD (Últimos 15 dias) • Anomalia Estatística',
+        chartSub: 'Faixa azul clara = banda normal (Média ± 2σ). Linha vermelha = piso mínimo esperado (27.000 mil).',
         threshold: 27000,
         datas: ['23/11','24/11','25/11','26/11','27/11','28/11','29/11','30/11','01/12','02/12','03/12','04/12','05/12','06/12','07/12'],
         serie: [27420, 27510, 27590, 27630, 27680, 27710, 27490, 27760, 27810, 27845, 27870, 27895, 27915, 27930, 27952],
         regras: [
-          ['Unicidade', 'Chave Primária (cod_ciclo_gb + cpf_pessoa)', 'Nenhum fan-out detectado nos joins de segmentação, bloqueio ou tombamento.', '0 duplicados', '0', 'OK'],
-          ['Integridade', 'Origem de Cadastro = ERRO', 'Todos os CPFs possuem vínculo válido em BOT ou EUD.', '0 registros', '0', 'OK'],
-          ['Regra de Negócio', 'Sentinela 999999 em cod_ciclo_inicio_gb', 'CPFs sem ciclo de início em BOT/EUD receberam fallback 999999 na tmp_base_inicial.', '38 registros', '0', 'ALERTA'],
-          ['Financeiro', 'Reconciliação PVR (GB vs. Soma das 6 Marcas)', 'Possível nova cod_un_negocio não mapeada no UNION ALL da tmp_vendas_marca_bot_eud.', 'Dif. R$ 1.420,50', 'R$ 0,00', 'ALERTA'],
-          ['Tombamento VDF', 'Ciclos >= 202513 com flg_tombamento_vdf = 1', 'Regra de tombamento geral aplicada corretamente.', '100% conforme', '100%', 'OK']
+          {
+            pilar: 'Unicidade',
+            titulo: 'Chave Primária (cod_ciclo_gb + cpf_pessoa)',
+            diag: 'Nenhum fan-out detectado nos joins de segmentação, bloqueio ou tombamento.',
+            encontrado: '0 duplicados',
+            esperado: '0',
+            status: 'OK',
+            owner: '@eng-dados-vd',
+            canal: '#alertas-telemetria-vd',
+            sql: ''
+          },
+          {
+            pilar: 'Integridade',
+            titulo: 'Origem de Cadastro = ERRO',
+            diag: 'Todos os CPFs possuem vínculo válido em BOT ou EUD.',
+            encontrado: '0 registros',
+            esperado: '0',
+            status: 'OK',
+            owner: '@eng-dados-vd',
+            canal: '#alertas-telemetria-vd',
+            sql: ''
+          },
+          {
+            pilar: 'Regra de Negócio',
+            titulo: 'Sentinela 999999 em cod_ciclo_inicio_gb',
+            diag: 'CPFs sem ciclo de início em BOT/EUD receberam fallback 999999 na tmp_base_inicial.',
+            encontrado: '38 registros',
+            esperado: '0',
+            status: 'ALERTA',
+            owner: '@squad-vdf-engenharia',
+            canal: '#alertas-telemetria-vd',
+            sql: 'SELECT cod_ciclo_gb, cpf_pessoa, cod_franquia\nFROM `sensitive-trusted.revendedor.tb_vd_revendedor_gb_unificado`\nWHERE cod_ciclo_inicio_gb = 999999\nLIMIT 50;'
+          },
+          {
+            pilar: 'Financeiro',
+            titulo: 'Reconciliação PVR (GB vs. Soma das 6 Marcas)',
+            diag: 'Possível nova cod_un_negocio não mapeada no UNION ALL da tmp_vendas_marca_bot_eud.',
+            encontrado: 'Dif. R$ 1.420,50',
+            esperado: 'R$ 0,00',
+            status: 'ALERTA',
+            owner: '@inteligencia-canal-vd',
+            canal: '#negocio-vd-qualidade',
+            sql: 'SELECT cod_ciclo_gb, ROUND(SUM(vlr_pvr_gb) - SUM(vlr_pvr_marcas), 2) AS dif_pvr\nFROM `sensitive-trusted.revendedor.tb_vd_revendedor_gb_unificado`\nWHERE cod_ciclo_gb >= 202614\nGROUP BY 1 HAVING ABS(dif_pvr) > 0.01;'
+          },
+          {
+            pilar: 'Tombamento VDF',
+            titulo: 'Ciclos >= 202513 com flg_tombamento_vdf = 1',
+            diag: 'Regra de tombamento geral aplicada corretamente.',
+            encontrado: '100% conforme',
+            esperado: '100%',
+            status: 'OK',
+            owner: '@squad-vdf-engenharia',
+            canal: '#alertas-telemetria-vd',
+            sql: ''
+          }
         ]
       },
       'tb_indicadores_loja_vd_franquias': {
@@ -138,6 +212,29 @@
           { titulo: 'Duplicidades Chave', valor: '142', sub: '12 franquias', subBg: 'bg-rose-50 text-rose-700', accent: 'bg-rose-500' },
           { titulo: 'Alertas de Regra', valor: '2', sub: 'Ação imediata', subBg: 'bg-rose-50 text-rose-700', accent: 'bg-rose-600' }
         ],
+        observabilidade: {
+          job: {
+            duracao: '19m 42s',
+            media15d: '06m 10s',
+            variacao: '+219% (Lento)',
+            gbEscaneado: '48,9 GB',
+            status: 'ALERTA'
+          },
+          schemaDrift: {
+            status: 'ALERTA',
+            resumo: '1 coluna alterada nas últimas 24h',
+            totalColunas: 42,
+            eventos: [
+              { data: '10/12/2026', tipo: 'ALTER', detalhe: 'cod_franquia (INT64 -> STRING)' }
+            ]
+          },
+          nulos: [
+            { campo: 'dt_venda', pct: 100.0 },
+            { campo: 'cod_franquia', pct: 99.10 },
+            { campo: 'cod_cp', pct: 94.20 },
+            { campo: 'vlr_gmv_vd', pct: 98.80 }
+          ]
+        },
         fluxo: {
           pontaAPontaPct: '98,5%',
           pontaAPontaDiff: '+142 duplicados',
@@ -179,15 +276,45 @@
           { data: '2026-12-09', label: '09/12/2026', linhas: '117.240.012', particoes: '1.073', logTotal: '99,01 GB', logAtivo: '42,71 GB', logLongo: '56,30 GB', fisAtual: '18,35 GB', fisTotal: '18,35 GB', fisAtivo: '8,63 GB', fisLongo: '9,72 GB', fisTimeTravel: '0 B' },
           { data: '2026-12-10', label: '10/12/2026', linhas: '117.333.189', particoes: '1.074', logTotal: '99,15 GB', logAtivo: '42,85 GB', logLongo: '56,30 GB', fisAtual: '18,41 GB', fisTotal: '18,41 GB', fisAtivo: '8,69 GB', fisLongo: '9,72 GB', fisTimeTravel: '0 B' }
         ],
-        chartTitle: 'Qtd. de CPs com Receita VD (Últimos 15 dias)',
-        chartSub: 'A linha tracejada vermelha representa o piso mínimo esperado (300 CPs).',
+        chartTitle: 'Qtd. de CPs com Receita VD (Últimos 15 dias) • Anomalia Estatística',
+        chartSub: 'Queda abrupta detectada fora da banda estatística normal (Z-Score = -3,8).',
         threshold: 300,
         datas: ['23/11','24/11','25/11','26/11','27/11','28/11','29/11','30/11','01/12','02/12','03/12','04/12','05/12','06/12','07/12'],
         serie: [373, 374, 374, 374, 373, 369, 340, 373, 374, 374, 373, 372, 364, 16, 162],
         regras: [
-          ['Unicidade', 'Chave (dt_venda + cod_franquia + canal)', 'Duplicidade concentrada em 12 franquias migradas.', '142 duplicados', '0', 'CRITICO'],
-          ['Volumetria', 'CPs com Receita VD acima do piso mínimo', 'Queda de 55% em relação à média móvel de 15 dias.', '162 CPs', '>= 300 CPs', 'CRITICO'],
-          ['Frescor', 'Carga diária até 08:00', 'Processamento concluído dentro do SLA.', '07:48', '<= 08:00', 'OK']
+          {
+            pilar: 'Unicidade',
+            titulo: 'Chave (dt_venda + cod_franquia + canal)',
+            diag: 'Duplicidade concentrada em 12 franquias migradas.',
+            encontrado: '142 duplicados',
+            esperado: '0',
+            status: 'CRITICO',
+            owner: '@eng-dados-franqueado',
+            canal: '#incidentes-dados-criticos',
+            sql: 'SELECT dt_venda, cod_franquia, canal, COUNT(*) AS qtd\nFROM `refined-zone.franqueado.tb_indicadores_loja_vd_franquias`\nWHERE dt_venda = CURRENT_DATE() - 1\nGROUP BY 1,2,3 HAVING COUNT(*) > 1;'
+          },
+          {
+            pilar: 'Volumetria',
+            titulo: 'CPs com Receita VD acima do piso mínimo',
+            diag: 'Queda de 55% em relação à média móvel de 15 dias.',
+            encontrado: '162 CPs',
+            esperado: '>= 300 CPs',
+            status: 'CRITICO',
+            owner: '@eng-dados-franqueado',
+            canal: '#incidentes-dados-criticos',
+            sql: 'SELECT dt_venda, COUNT(DISTINCT cod_cp) AS cps_ativos\nFROM `refined-zone.franqueado.tb_indicadores_loja_vd_franquias`\nWHERE dt_venda >= CURRENT_DATE() - 7\nGROUP BY 1 ORDER BY 1 DESC;'
+          },
+          {
+            pilar: 'Frescor',
+            titulo: 'Carga diária até 08:00',
+            diag: 'Processamento concluído dentro do SLA.',
+            encontrado: '07:48',
+            esperado: '<= 08:00',
+            status: 'OK',
+            owner: '@eng-dados-franqueado',
+            canal: '#alertas-telemetria-vd',
+            sql: ''
+          }
         ]
       }
     };
@@ -200,6 +327,13 @@
         return '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>ALERTA</span>';
       }
       return '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"><span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>CRÍTICO</span>';
+    };
+
+    window.mostrarToast = function(msg) {
+      var t = document.getElementById('toast-box');
+      document.getElementById('toast-msg').textContent = msg;
+      t.style.display = 'flex';
+      setTimeout(function() { t.style.display = 'none'; }, 3600);
     };
 
     window.voltarInicio = function() {
@@ -237,6 +371,42 @@
       }
       btn.className = 'filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-[#0F2A56] shadow-sm transition';
       window.aplicarFiltros();
+    };
+
+    window.abrirModalSlack = function(idx) {
+      var d = window.DETALHES[window.TABELA_ATUAL_ID] || window.DETALHES['tb_vd_revendedor_gb_unificado'];
+      var r = d.regras[idx];
+      window.REGRA_SLACK_ATUAL = r;
+
+      document.getElementById('slack-canal').value = r.canal;
+      document.getElementById('slack-owner').textContent = r.owner;
+      document.getElementById('slack-titulo').textContent = '[' + r.status + '] ' + d.nome + ' — ' + r.titulo;
+      document.getElementById('slack-diag').textContent = r.diag;
+      document.getElementById('slack-encontrado').textContent = r.encontrado;
+      document.getElementById('slack-esperado').textContent = r.esperado;
+      document.getElementById('slack-sql').textContent = r.sql || 'SELECT * FROM `' + d.camada + '.' + d.nome + '` LIMIT 20;';
+      document.getElementById('slack-bar').className = 'w-1.5 rounded-full shrink-0 ' + (r.status === 'CRITICO' ? 'bg-rose-600' : 'bg-amber-500');
+
+      document.getElementById('modal-slack').style.display = 'flex';
+    };
+
+    window.fecharModalSlack = function() {
+      document.getElementById('modal-slack').style.display = 'none';
+    };
+
+    window.enviarSlackSimulado = function() {
+      var canal = document.getElementById('slack-canal').value;
+      var owner = document.getElementById('slack-owner').textContent;
+      window.fecharModalSlack();
+      window.mostrarToast('Alerta enviado para ' + canal + ' marcando ' + owner + ' (Simulação)');
+    };
+
+    window.copiarSqlSlack = function() {
+      var txt = document.getElementById('slack-sql').textContent;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(txt);
+      }
+      window.mostrarToast('Query de investigação copiada para a área de transferência!');
     };
 
     window.abrirModalMetadados = function() {
@@ -285,6 +455,66 @@
 
     window.fecharModalMetadados = function() {
       document.getElementById('modal-metadados').style.display = 'none';
+    };
+
+    window.renderObservabilidade = function(obs) {
+      var nulosHtml = obs.nulos.map(function(n) {
+        var barCol = n.pct >= 99.5 ? 'bg-emerald-500' : (n.pct >= 98 ? 'bg-amber-500' : 'bg-rose-500');
+        return '<div class="mb-2 last:mb-0">' +
+          '<div class="flex justify-between text-[11px] mb-1">' +
+            '<span class="font-mono-code text-slate-700">' + n.campo + '</span>' +
+            '<span class="font-semibold tabular-nums text-slate-900">' + n.pct.toFixed(2).replace('.', ',') + '%</span>' +
+          '</div>' +
+          '<div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ' + barCol + ' rounded-full" style="width:' + n.pct + '%"></div></div>' +
+        '</div>';
+      }).join('');
+
+      var driftEventos = obs.schemaDrift.eventos.map(function(ev) {
+        var tagCol = ev.tipo === 'ALTER' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800';
+        return '<div class="flex items-center gap-2 text-[11px] mt-2 pt-2 border-t border-slate-100">' +
+          '<span class="px-1.5 py-0.5 rounded font-bold ' + tagCol + '">' + ev.tipo + '</span>' +
+          '<span class="font-mono-code text-slate-700 truncate">' + ev.detalhe + '</span>' +
+          '<span class="text-slate-400 ml-auto shrink-0">' + ev.data + '</span>' +
+        '</div>';
+      }).join('');
+
+      document.getElementById('det-obs').innerHTML =
+        '<div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs">' +
+          '<div class="flex items-center justify-between mb-2">' +
+            '<span class="text-xs font-bold text-slate-900">Saúde da Execução (Jobs)</span>' +
+            window.badgeHtml(obs.job.status) +
+          '</div>' +
+          '<div class="grid grid-cols-2 gap-3 mt-3">' +
+            '<div class="bg-slate-50 rounded-xl p-2.5">' +
+              '<div class="text-[10px] text-slate-500 uppercase font-semibold">Duração Proc</div>' +
+              '<div class="text-base font-bold text-slate-900 tabular-nums mt-0.5">' + obs.job.duracao + '</div>' +
+              '<div class="text-[11px] text-slate-500">Média 15d: ' + obs.job.media15d + '</div>' +
+            '</div>' +
+            '<div class="bg-slate-50 rounded-xl p-2.5">' +
+              '<div class="text-[10px] text-slate-500 uppercase font-semibold">Bytes Escaneados</div>' +
+              '<div class="text-base font-bold text-slate-900 tabular-nums mt-0.5">' + obs.job.gbEscaneado + '</div>' +
+              '<div class="text-[11px] text-slate-500">Var.: ' + obs.job.variacao + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs">' +
+          '<div class="flex items-center justify-between mb-2">' +
+            '<span class="text-xs font-bold text-slate-900">Schema Drift (Estrutura)</span>' +
+            window.badgeHtml(obs.schemaDrift.status) +
+          '</div>' +
+          '<p class="text-xs text-slate-600 mt-1">' + obs.schemaDrift.resumo + '</p>' +
+          '<div class="text-[11px] text-slate-500 mt-1">Total de colunas monitoradas: <strong class="text-slate-800">' + obs.schemaDrift.totalColunas + '</strong></div>' +
+          driftEventos +
+        '</div>' +
+
+        '<div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs">' +
+          '<div class="flex items-center justify-between mb-2.5">' +
+            '<span class="text-xs font-bold text-slate-900">Completude (Campos Críticos)</span>' +
+            '<span class="text-[11px] text-slate-400">Não nulos</span>' +
+          '</div>' +
+          nulosHtml +
+        '</div>';
     };
 
     window.renderArmazenamento = function() {
@@ -433,7 +663,8 @@
         var x = padL + (i / (d.serie.length - 1)) * innerW;
         var y = padT + innerH - ((d.serie[i] - min) / (max - min || 1)) * innerH;
         pontos.push(x.toFixed(1) + ',' + y.toFixed(1));
-        circulos += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5" fill="#0F2A56" stroke="#ffffff" stroke-width="2" class="cursor-pointer"><title>' + d.datas[i] + ': ' + d.serie[i] + '</title></circle>';
+        var isAnom = d.serie[i] < d.threshold;
+        circulos += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (isAnom ? '5.5' : '4.5') + '" fill="' + (isAnom ? '#E11D48' : '#0F2A56') + '" stroke="#ffffff" stroke-width="2" class="cursor-pointer"><title>' + d.datas[i] + ': ' + d.serie[i] + '</title></circle>';
         if (i % 2 === 0 || i === d.serie.length - 1) {
           labelsX += '<text x="' + x.toFixed(1) + '" y="' + (h - 10) + '" text-anchor="middle" font-size="11" fill="#64748B">' + d.datas[i] + '</text>';
         }
@@ -492,6 +723,7 @@
         }
         document.getElementById('det-kpis').innerHTML = kpisHtml;
 
+        window.renderObservabilidade(d.observabilidade);
         window.desenharFluxoGcp(document.getElementById('det-fluxo'), d.fluxo);
 
         if (d.armazenamento && d.armazenamento.length > 0) {
@@ -507,16 +739,21 @@
         var html = '';
         for (var i = 0; i < d.regras.length; i++) {
           var r = d.regras[i];
+          var acaoSlack = r.status !== 'OK'
+            ? '<button type="button" onclick="window.abrirModalSlack(' + i + ')" class="px-2.5 py-1.5 rounded-lg bg-[#4A154B] hover:bg-[#611f69] text-white text-[11px] font-semibold transition shadow-xs whitespace-nowrap">Reportar no Slack</button>'
+            : '<span class="text-[11px] text-slate-400">Sem ação</span>';
+
           html += '<tr class="hover:bg-slate-50/80 transition">' +
-            '<td class="py-3.5 px-4 whitespace-nowrap"><span class="px-2 py-1 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold uppercase tracking-wide">' + r[0] + '</span></td>' +
-            '<td class="py-3.5 px-4"><div class="text-sm font-semibold text-slate-900">' + r[1] + '</div><div class="text-xs text-slate-500 mt-0.5 leading-relaxed">' + r[2] + '</div></td>' +
-            '<td class="py-3.5 px-4 text-right text-xs font-semibold tabular-nums text-slate-900 whitespace-nowrap">' + r[3] + '</td>' +
-            '<td class="py-3.5 px-4 text-right text-xs tabular-nums text-slate-500 whitespace-nowrap">' + r[4] + '</td>' +
-            '<td class="py-3.5 px-4 text-center whitespace-nowrap">' + window.badgeHtml(r[5]) + '</td>' +
+            '<td class="py-3.5 px-4 whitespace-nowrap"><span class="px-2 py-1 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold uppercase tracking-wide">' + r.pilar + '</span></td>' +
+            '<td class="py-3.5 px-4"><div class="text-sm font-semibold text-slate-900">' + r.titulo + '</div><div class="text-xs text-slate-500 mt-0.5 leading-relaxed">' + r.diag + '</div></td>' +
+            '<td class="py-3.5 px-4 text-right text-xs font-semibold tabular-nums text-slate-900 whitespace-nowrap">' + r.encontrado + '</td>' +
+            '<td class="py-3.5 px-4 text-right text-xs tabular-nums text-slate-500 whitespace-nowrap">' + r.esperado + '</td>' +
+            '<td class="py-3.5 px-4 text-center whitespace-nowrap">' + window.badgeHtml(r.status) + '</td>' +
+            '<td class="py-3.5 px-4 text-right whitespace-nowrap">' + acaoSlack + '</td>' +
           '</tr>';
         }
         document.getElementById('det-regras-tbody').innerHTML = html;
-      }, 220);
+      }, 200);
     };
   </script>
 </head>
@@ -528,7 +765,7 @@
         <div class="w-9 h-9 rounded-xl bg-white/15 group-hover:bg-white/25 transition flex items-center justify-center font-bold text-sm border border-white/20 shadow-inner">VD</div>
         <div>
           <h1 class="text-base font-bold tracking-tight leading-tight">Telemetria VD <span class="font-normal text-blue-200/90">| Data Quality</span></h1>
-          <p class="text-[11px] text-blue-200/75 hidden sm:block">Monitoramento de Integridade, Linhagem &amp; SLA</p>
+          <p class="text-[11px] text-blue-200/75 hidden sm:block">Observabilidade, Linhagem, SLA &amp; Alertas Slack</p>
         </div>
       </div>
 
@@ -590,7 +827,7 @@
         <div class="p-5 border-b border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h2 class="text-base font-bold text-slate-900">Saúde das Tabelas Monitoradas</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Selecione uma tabela para abrir os KPIs, o Fluxo GCP e o histórico de armazenamento.</p>
+            <p class="text-xs text-slate-500 mt-0.5">Selecione uma tabela para abrir a observabilidade completa, o Fluxo GCP e os alertas de Slack.</p>
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5">
@@ -637,7 +874,7 @@
                   <div class="w-16 h-1.5 bg-slate-100 rounded-full ml-auto mt-1 overflow-hidden"><div class="h-full bg-emerald-500" style="width:99.9%"></div></div>
                 </td>
                 <td class="py-4 px-4 text-center whitespace-nowrap">
-                  <span class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200/70">2/6 alertas</span>
+                  <span class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200/70">2/5 alertas</span>
                 </td>
                 <td class="py-4 px-4 text-center whitespace-nowrap">
                   <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>ALERTA</span>
@@ -667,7 +904,7 @@
                   <div class="w-16 h-1.5 bg-slate-100 rounded-full ml-auto mt-1 overflow-hidden"><div class="h-full bg-amber-500" style="width:98%"></div></div>
                 </td>
                 <td class="py-4 px-4 text-center whitespace-nowrap">
-                  <span class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200/70">2/4 alertas</span>
+                  <span class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200/70">2/3 alertas</span>
                 </td>
                 <td class="py-4 px-4 text-center whitespace-nowrap">
                   <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"><span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>CRÍTICO</span>
@@ -776,6 +1013,8 @@
 
       <div id="det-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5 mb-6"></div>
 
+      <div id="det-obs" class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6"></div>
+
       <div class="bg-white rounded-2xl p-5 border border-slate-200/90 border-l-4 border-l-orange-500 shadow-xs mb-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
           <div>
@@ -815,8 +1054,8 @@
 
       <div class="bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden mb-6">
         <div class="p-5 border-b border-slate-200/80">
-          <h3 class="text-sm font-bold text-slate-900">Telemetria Específica da Tabela (Regras de Negócio)</h3>
-          <p class="text-xs text-slate-500 mt-0.5">Validações customizadas executadas sobre os últimos ciclos processados.</p>
+          <h3 class="text-sm font-bold text-slate-900">Telemetria Específica da Tabela (Regras de Negócio &amp; Endereçamento Slack)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Clique em "Reportar no Slack" para visualizar o diagnóstico automático e disparar ao responsável.</p>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
@@ -827,6 +1066,7 @@
                 <th class="py-3 px-4 text-right">Encontrado</th>
                 <th class="py-3 px-4 text-right">Esperado</th>
                 <th class="py-3 px-4 text-center">Status</th>
+                <th class="py-3 px-4 text-right">Endereçamento</th>
               </tr>
             </thead>
             <tbody id="det-regras-tbody" class="divide-y divide-slate-100"></tbody>
@@ -855,6 +1095,64 @@
         <button type="button" onclick="window.fecharModalMetadados()" class="px-4 py-1.5 rounded-lg bg-[#0F2A56] hover:bg-[#163A70] text-white text-xs font-semibold transition">Fechar</button>
       </div>
     </div>
+  </div>
+
+  <div id="modal-slack" onclick="window.fecharModalSlack()" style="display: none;" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden fade-in">
+      <div class="px-5 py-4 bg-[#4A154B] text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold">Endereçar Incidente no Slack</h3>
+          <p class="text-[11px] text-purple-200">Prévia do card automático (Block Kit) com diagnóstico e query</p>
+        </div>
+        <button type="button" onclick="window.fecharModalSlack()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm font-bold transition">&times;</button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Canal de Destino</label>
+            <select id="slack-canal" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 font-medium text-slate-800">
+              <option value="#alertas-telemetria-vd">#alertas-telemetria-vd</option>
+              <option value="#negocio-vd-qualidade">#negocio-vd-qualidade</option>
+              <option value="#incidentes-dados-criticos">#incidentes-dados-criticos</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Responsável Roteado</label>
+            <div class="px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 font-mono-code font-semibold text-[#4A154B]" id="slack-owner"></div>
+          </div>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex gap-3">
+          <div id="slack-bar" class="w-1.5 rounded-full shrink-0 bg-amber-500"></div>
+          <div class="min-w-0 flex-1 space-y-2">
+            <div class="text-xs font-bold text-slate-900" id="slack-titulo"></div>
+            <p class="text-xs text-slate-600 leading-relaxed" id="slack-diag"></p>
+            <div class="flex gap-4 text-xs pt-1">
+              <div><span class="text-slate-500">Encontrado:</span> <strong id="slack-encontrado" class="text-slate-900"></strong></div>
+              <div><span class="text-slate-500">Esperado:</span> <strong id="slack-esperado" class="text-slate-900"></strong></div>
+            </div>
+            <div class="pt-2">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[11px] font-semibold text-slate-500">Query de Investigação (BigQuery):</span>
+                <button type="button" onclick="window.copiarSqlSlack()" class="text-[11px] font-semibold text-blue-600 hover:underline">Copiar SQL</button>
+              </div>
+              <pre id="slack-sql" class="bg-slate-900 text-slate-100 p-2.5 rounded-lg text-[11px] font-mono-code overflow-x-auto"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button type="button" onclick="window.fecharModalSlack()" class="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition">Cancelar</button>
+        <button type="button" onclick="window.enviarSlackSimulado()" class="px-4 py-2 rounded-lg bg-[#4A154B] hover:bg-[#611f69] text-white text-xs font-semibold transition shadow-sm">Enviar para o Slack</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-box" style="display: none;" class="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 items-center gap-2.5 text-xs font-medium fade-in">
+    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toast-msg"></span>
   </div>
 
 </body>
