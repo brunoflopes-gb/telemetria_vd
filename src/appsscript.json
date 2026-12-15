@@ -1,6 +1,14 @@
 {
   "timeZone": "America/Sao_Paulo",
-  "dependencies": {},
+  "dependencies": {
+    "enabledAdvancedServices": [
+      {
+        "userSymbol": "BigQuery",
+        "version": "v2",
+        "serviceId": "bigquery"
+      }
+    ]
+  },
   "exceptionLogging": "STACKDRIVER",
   "runtimeVersion": "V8",
   "webapp": {
@@ -8,6 +16,7 @@
     "access": "DOMAIN"
   },
   "oauthScopes": [
+    "https://www.googleapis.com/auth/bigquery",
     "https://www.googleapis.com/auth/script.container.ui",
     "https://www.googleapis.com/auth/drive.readonly",
     "https://www.googleapis.com/auth/script.external_request"
